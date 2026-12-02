@@ -714,7 +714,7 @@ const S={mbin:[],mbinopen:false,mbc:null,mundo:null,qall:false,mpe:null,qpe:null
   gadd:false,gkind:'travel',cdel:null,gdel:null,nid:100
 };
 /* money is private: each person only ever sees their own */
-S.M={a:{exp:[],goals:[],sav:[],inc:[],folders:[],gsav:[]},b:{exp:[],goals:[],sav:[],inc:[],folders:[],gsav:[]}};
+S.M={a:{exp:[],goals:[],sav:[],inc:[],folders:[],gsav:[],trash:[]},b:{exp:[],goals:[],sav:[],inc:[],folders:[],gsav:[],trash:[]}};
 ['exp','goals','sav','inc'].forEach(k=>Object.defineProperty(S,k,{get(){return S.M[S.me][k]},set(v){S.M[S.me][k]=v},enumerable:true}));
 const me=()=>S.me, other=()=>P[S.me].other;
 const col=k=>k==='a'?'c-coral':'c-sky';
@@ -1016,7 +1016,6 @@ V.home=()=>{
     ${cardHead('Money','money|spend','Open money')}
     <div class="muted" style="font-size:14px">Spent this month</div>
     <div class="stat" style="margin-top:6px">${money(total)}</div>
-    <div class="muted" style="font-size:14px">Private: only you see this.</div>
     ${goals.length?`<p class="eyebrow" style="margin:16px 0 4px">Savings goals</p><div>${goalRows}</div>`:''}
   </section>
 
@@ -1108,7 +1107,7 @@ function spendHtml(){
   const wa=total?pa/total*100:50;
   const summary=`<section class="card px"><p class="eyebrow">${FL(2)}Spent in ${monthName}</p>
     <div class="stat">${money(total)}</div>
-    <div class="muted" style="margin-top:6px">${list.length} expense${list.length===1?'':'s'} this month. Only you can see these.</div></section>`;
+    <div class="muted" style="margin-top:6px">${list.length} expense${list.length===1?'':'s'} this month.</div></section>`;
   const cats=byCat.length?`<section class="card px"><p class="eyebrow">${FL(2)}Where it went</p>
     ${byCat.map(([k,v])=>`<div class="catrow"><span>${CATS[k][0]}</span><div class="catbar"><i style="width:${Math.max(4,v/total*100)}%;background:${CATS[k][1]}"></i></div><span class="amt">${money(v)}</span></div>`).join('')}</section>`:'';
   const form=S.eadd?`<section class="card px"><p class="eyebrow">${FL(2)}New expense</p>
@@ -1174,23 +1173,25 @@ function pieSvg(parts){
     const [x0,y0]=pt(a0),[x1,y1]=pt(a1);out+=`<path d="M${C} ${C}L${x0} ${y0}A${R} ${R} 0 ${l} 1 ${x1} ${y1}Z" fill="${x.c}" stroke="#3E2619" stroke-width="3" stroke-linejoin="round"/>`;a0=a1});
   return `<svg viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="Pie chart" style="flex:none;max-width:100%">${out}</svg>`;
 }
-function txPie(tx,f){
-  const per=S.txp||'month',ym=todayIso().slice(0,7);
+function txPie(tx,f,ymSel){
+  const per=ymSel?'month':(S.txp||'month'),ym=ymSel||todayIso().slice(0,7);
   const rows=tx.filter(x=>per==='all'||x.date.startsWith(ym));
   const sum=(arr,key,col)=>{const m={};arr.forEach(x=>{const k=key(x);m[k]=m[k]||{n:k,v:0,c:col(x)};m[k].v+=Math.abs(x.amt)});return Object.values(m).filter(x=>x.v>0.004).sort((a,b)=>b.v-a.v)};
   let parts,title;
   if(f==='spend'){parts=sum(rows.filter(x=>x.kind==='spend'),x=>x.s,x=>x.c);title='Where your spending went'}
   else if(f==='inc'){const pal=['#7BC67B','#8EC9F0','#F6C453','#D9C7F0','#F4978E','#EAD3A2'];let i=0;parts=sum(rows.filter(x=>x.kind==='inc'),x=>x.t,()=>pal[i++%pal.length]);title='Where your income came from'}
   else if(f==='save'){const pal=['#F6C453','#8EC9F0','#7BC67B','#D9C7F0','#F4978E','#EAD3A2'];let i=0;const m={};rows.filter(x=>x.kind==='save').forEach(x=>{m[x.t.replace(/^(Added to |Taken out of )/,'')]=(m[x.t.replace(/^(Added to |Taken out of )/,'')]||0)+x.amt});parts=Object.entries(m).filter(([,v])=>v>0.004).map(([n,v])=>({n,v,c:pal[i++%pal.length]})).sort((a,b)=>b.v-a.v);title='Savings by goal'}
-  else{const t=k=>rows.filter(x=>x.kind===k).reduce((a,x)=>a+Math.max(0,x.amt)+(k==='spend'?-x.amt:0),0);
+  else{const t=k=>k==='spend'?rows.filter(x=>x.kind==='spend').reduce((a,x)=>a-x.amt,0):Math.max(0,rows.filter(x=>x.kind===k).reduce((a,x)=>a+x.amt,0));
     parts=[{n:'Spent',v:t('spend'),c:'#F4978E'},{n:'Saved',v:t('save'),c:'#F6C453'}].filter(x=>x.v>0.004);const inc=rows.filter(x=>x.kind==='inc').reduce((a,x)=>a+x.amt,0),left=inc-parts.reduce((a,x)=>a+x.v,0);
     if(left>0.004)parts.push({n:'Left over',v:left,c:'#7BC67B'});title=inc>0?'What happened to your income':'Spent and saved'}
   const chips=`<div class="chips" style="margin:0 0 12px">${[['month','This month'],['all','All time']].map(([k,l])=>`<button class="chip px s ${per===k?'on g':'c-white'}" data-act="txp" data-v="${k}">${l}</button>`).join('')}</div>`;
   const tot=parts.reduce((a,x)=>a+x.v,0);
   const body=parts.length?`<div style="display:flex;flex-direction:column;align-items:center;gap:14px">${pieSvg(parts)}<div style="width:100%">${parts.map(x=>`<div class="row" style="gap:8px;margin:6px 0"><span class="sw" style="background:${x.c};flex:none"></span><span class="grow" style="overflow-wrap:anywhere;min-width:0">${esc(x.n)}</span><b>${money(x.v)}</b><span class="muted" style="font-size:13px;min-width:38px;text-align:right">${Math.round(x.v/tot*100)}%</span></div>`).join('')}</div></div>`:'<div class="muted">Nothing to show for this yet.</div>';
-  return `<section class="card px"><p class="eyebrow">${FL(2)}${title}</p>${chips}${body}<div class="muted" style="font-size:13px;margin-top:12px">Pick All, Spending, Income or Savings below to change this chart.</div></section>`;
+  const chipsO=`<div class="chips" style="margin:0 0 12px">${[['all','All'],['spend','Spending'],['inc','Income'],['save','Savings']].map(([k,l])=>`<button class="chip px s ${f===k?'on g':'c-white'}" data-act="opf" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return `<section class="card px"><p class="eyebrow">${FL(2)}${title}</p>${ymSel?chipsO:chips}${body}${ymSel?'':'<div class="muted" style="font-size:13px;margin-top:12px">Pick All, Spending, Income or Savings below to change this chart.</div>'}</section>`;
 }
 function txHtml(){
+  cleanOrphans();
   const f=S.txf||'all',tx=[];
   S.exp.forEach(e=>tx.push({key:'e'+e.id,date:e.date,t:e.title,s:CATS[e.cat][0],amt:-e.amt,kind:'spend',c:CATS[e.cat][1]}));
   (S.inc||[]).forEach(i=>tx.push({key:'i'+i.id,date:i.date,t:i.title,s:i.rep?'Income · monthly':'Income',amt:i.amt,kind:'inc',c:'#7BC67B'}));
@@ -1203,15 +1204,15 @@ function txHtml(){
     const out=d.items.filter(x=>x.kind==='spend').reduce((s,x)=>s+x.amt,0);
     return `<div class="dayh"><span>${dayLabel(d.date)}</span><span class="muted">${out?fmtSigned(out):''}</span></div>${d.items.map(x=>`<div class="txrow"><span class="sw" style="background:${x.c}"></span><div class="grow"><div style="font-weight:700;overflow-wrap:anywhere">${esc(x.t)}</div><div class="muted" style="font-size:14px">${esc(x.s)}</div></div><div class="amt" style="color:${x.amt>0?'#2E7D4F':'var(--text)'}">${fmtSigned(x.amt)}</div></div>`).join('')}`;
   }).join('');
-  return txPie(tx,f)+`<section class="card px"><p class="eyebrow">${FL(2)}All transactions</p>
+  return carryCard()+`<section class="card px"><p class="eyebrow">${FL(2)}All transactions</p>
     <div class="chips" style="margin:0 0 10px">${chips}</div>
     ${list.length?body:'<div class="muted">Nothing here yet. Add an expense or put money into a savings goal.</div>'}
     <div class="muted" style="font-size:14px;margin-top:14px">The amount on each date is what you spent that day. To delete an expense, open the Spending tab.</div></section>`;
 }
-V.money=()=>`<div class="priv px s c-white">${spr(SP.lock||SP.star,2)}<span>Private to ${esc(P[me()].name)}. ${esc(P[other()].name)} cannot see this tab.</span></div><div class="seg seg5m">${[['spend','Spending'],['inc','Income'],['save','Savings'],['out','Outlook'],['tx','History']].map(([k,l])=>`<button class="px s ${S.mtab===k?'on '+({spend:'c-coral',inc:'c-gold',save:'c-leaf',out:'c-lilac',tx:'c-sky'}[k]):'c-white'}" data-act="mtab" data-v="${k}">${l}</button>`).join('')}</div>${S.mtab==='save'?savingsHtml():S.mtab==='out'?outlookHtml():S.mtab==='tx'?txHtml():S.mtab==='inc'?incHtml():spendHtml()}${S.mtab==='out'?'':monthSummary()}`;
+V.money=()=>`<div class="seg seg5m">${[['spend','Spending'],['inc','Income'],['save','Savings'],['out','Outlook'],['tx','History']].map(([k,l])=>`<button class="px s ${S.mtab===k?'on '+({spend:'c-coral',inc:'c-gold',save:'c-leaf',out:'c-lilac',tx:'c-sky'}[k]):'c-white'}" data-act="mtab" data-v="${k}">${l}</button>`).join('')}</div>${S.mtab==='save'?savingsHtml():S.mtab==='out'?outlookHtml():S.mtab==='tx'?txHtml():S.mtab==='inc'?incHtml():spendHtml()}`;
 function incIn(ym){return (S.inc||[]).filter(i=>i.date.startsWith(ym)||(i.rep&&i.date.slice(0,7)<=ym))}
-function monthSummary(){
-  const ym=todayIso().slice(0,7),name=new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+function monthSummary(ymSel){
+  const ym=ymSel||todayIso().slice(0,7),name=new Date(+ym.slice(0,4),+ym.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
   const inc=sumAmt(incIn(ym)),out=sumAmt(S.exp.filter(e=>e.date.startsWith(ym))),left=inc-out;
   const pct=inc>0?Math.min(100,Math.round(out/inc*100)):(out>0?100:0);
   return `<section class="card px"><p class="eyebrow">${FL(2)}Monthly summary · ${name}</p>
@@ -1224,7 +1225,7 @@ function monthSummary(){
 function incHtml(){
   const ym=todayIso().slice(0,7),monthName=new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'});
   const list=incIn(ym).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),total=sumAmt(list);
-  const summary=`<section class="card px"><p class="eyebrow">${FL(2)}Income in ${monthName}</p><div class="stat" style="color:#2E7D4F">+${money(total)}</div><div class="muted" style="margin-top:6px">${list.length} entr${list.length===1?'y':'ies'} this month. Only you can see these.</div></section>`;
+  const summary=`<section class="card px"><p class="eyebrow">${FL(2)}Income in ${monthName}</p><div class="stat" style="color:#2E7D4F">+${money(total)}</div><div class="muted" style="margin-top:6px">${list.length} entr${list.length===1?'y':'ies'} this month.</div></section>`;
   const form=S.iadd?`<section class="card px"><p class="eyebrow">${FL(2)}New income</p>
     <form class="form" id="incform">
       <label class="fld" for="incamt"><span>How much? (B$)</span><input class="pxin px s" id="incamt" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required></label>
@@ -1292,7 +1293,7 @@ function binHtml(){
 const gfolders=()=>(S.M[S.me].folders=S.M[S.me].folders||[]);
 function safeUrl(u){u=(u||'').trim();if(!u)return '';if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u;return /^https?:\/\/[^\s]+\.[^\s]+/i.test(u)?u:''}
 function shrinkGoal(f){return new Promise((ok,no)=>{const url=URL.createObjectURL(f),img=new Image();img.onload=()=>{const k=Math.min(1,360/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.6))};img.onerror=()=>{URL.revokeObjectURL(url);no(new Error('bad'))};img.src=url})}
-const picRoom=d=>JSON.stringify(S.M[S.me].goals).length+d.length<800000;
+const picRoom=d=>JSON.stringify(S.M[S.me].goals).length+JSON.stringify(trashL()).length+d.length<800000;
 function gExtra(g){
   const u=safeUrl(g.link),open=S.gedit===g.id;
   const meta=`<div class="row" style="flex-wrap:wrap;gap:12px;font-size:15px">${g.folder?`<span class="muted">Folder: <b>${esc(g.folder)}</b></span>`:''}${u?`<a class="link" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open link</a>`:''}<button class="link" data-act="gedit" data-v="${g.id}">${open?'Close details':'Edit details'}</button></div>`;
@@ -1324,25 +1325,46 @@ const ymAdd=(ym,d)=>{const t=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+d,1);retur
 const goalNet=ym=>S.sav.filter(x=>x.date.startsWith(ym)).reduce((t,x)=>t+x.amt,0);
 function gsTotal(){const now=todayIso().slice(0,7);let t=0;gsavL().forEach(x=>{if(x.rep){let n=0;for(let m=x.date.slice(0,7);m<=now&&n<1200;m=ymAdd(m,1))n++;t+=x.amt*n}else if(x.date.slice(0,7)<=now)t+=x.amt});return Math.round(t*100)/100}
 const sgn=n=>(n<0?'-':'+')+money(Math.abs(n));
+const trashL=()=>(S.M[S.me].trash=S.M[S.me].trash||[]);
+function trashAdd(t){const L=trashL();L.push(t);while(L.length>12)L.shift();S.sundo=t.id;setTimeout(()=>{if(S.sundo===t.id){S.sundo=null;render()}},8000)}
+function cleanOrphans(){const ids=new Set(S.goals.map(g=>g.id));for(let i=S.sav.length-1;i>=0;i--)if(!ids.has(S.sav[i].goal))S.sav.splice(i,1)}
+const sg=n=>(n<0?'-':'')+money(Math.abs(n));
+function txMonth(ym){const t=[],D=ym+'-01',cat=k=>CATS[k]||['Other','#EAD3A2'];
+  S.exp.filter(e=>e.date.startsWith(ym)).forEach(e=>t.push({date:D,t:e.title,s:cat(e.cat)[0],amt:-e.amt,kind:'spend',c:cat(e.cat)[1]}));
+  incIn(ym).forEach(i=>t.push({date:D,t:i.title,s:'Income',amt:i.amt,kind:'inc',c:'#7BC67B'}));
+  gsIn(ym).forEach(x=>t.push({date:D,t:x.title||'Savings',s:'Savings',amt:x.amt,kind:'save',c:'#F6C453'}));
+  S.sav.filter(x=>x.date.startsWith(ym)).forEach(x=>t.push({date:D,t:(x.amt>0?'Added to ':'Taken out of ')+x.name,s:'Savings',amt:x.amt,kind:'save',c:'#F6C453'}));return t}
+function carryCard(){
+  const now=todayIso().slice(0,7);let first=null;
+  S.exp.concat(S.inc||[]).forEach(e=>{const m=e.date.slice(0,7);if(!first||m<first)first=m});
+  if(!first)return '';
+  const rows=[];let carry=0;
+  for(let m=first,n=0;m<=now&&n<600;m=ymAdd(m,1),n++){const left=Math.round((sumAmt(incIn(m))-sumAmt(S.exp.filter(e=>e.date.startsWith(m))))*100)/100;rows.push({m,left,carry:Math.round(carry*100)/100,avail:Math.round((carry+left)*100)/100});carry+=left}
+  return `<section class="card px"><p class="eyebrow">${FL(2)}Left over and carried forward</p><div class="muted" style="font-size:14px;margin-bottom:6px">Left over is income minus spending. Whatever is left rolls into the next month.</div>${rows.slice(-12).reverse().map(r=>`<div style="padding:8px 0;border-top:2px dotted rgba(91,58,41,.2)"><div class="row" style="justify-content:space-between"><b>${mnth(r.m)}</b><b style="color:${r.left<0?'#C0483F':'#2E7D4F'}">${sg(r.left)}</b></div><div class="muted" style="font-size:14px">Carried in ${sg(r.carry)} \u00b7 Available ${sg(r.avail)}</div></div>`).join('')}</section>`}
 function savingsHtml(){
-  const ym=todayIso().slice(0,7),list=gsIn(ym).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),tot=sumAmt(list),goalSaved=S.goals.reduce((t,g)=>t+g.saved,0);
-  const summary=`<section class="card px"><p class="eyebrow">${FL(2)}Savings in ${mnth(ym)}</p><div class="stat" style="color:#2E7D4F">${sgn(tot)}</div><div class="muted" style="margin-top:6px">Saved so far: ${money(gsTotal())}. Set aside for goals: ${money(goalSaved)}.</div></section>`;
-  const form=S.sadd?`<section class="card px"><p class="eyebrow">${FL(2)}New savings</p>
-    <form class="form" id="gsavform">
-      <label class="fld" for="gsamt"><span>How much? (B$)</span><input class="pxin px s" id="gsamt" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required></label>
-      <label class="fld" for="gstitle"><span>What for? (optional)</span><input class="pxin px s" id="gstitle" type="text" placeholder="Savings"></label>
-      <label class="fld" for="gsdate"><span>Date</span><input class="pxin px s" id="gsdate" type="date" value="${todayIso()}" required></label>
-      <label class="row" style="gap:10px;font-weight:700"><input id="gsrep" type="checkbox" style="width:22px;height:22px"> Repeats every month</label>
-      <label class="row" style="gap:10px;font-weight:700"><input id="gsout" type="checkbox" style="width:22px;height:22px"> I took this money out</label>
-      <button class="btn px s me-${me()}" type="submit">Save</button>
-      <button class="btn px s c-white" type="button" data-act="scancel">Cancel</button>
-    </form></section>`:`<button class="btn px s me-${me()}" data-act="sadd">+ Add savings</button>`;
-  const rows=list.length?`<section class="card px">${list.map(x=>`<div class="row" style="justify-content:space-between;gap:10px;padding:10px 0;border-top:2px dotted rgba(91,58,41,.25)"><div><b>${esc(x.title)}</b><div class="muted" style="font-size:14px">${fmtDate(x.date)}${x.rep?' · every month':''}</div></div><div class="row" style="gap:10px"><b style="color:${x.amt<0?'#C0483F':'#2E7D4F'}">${sgn(x.amt)}</b>${S.sdelc===x.id?`<button class="link" data-act="sdelyes" data-v="${x.id}">Delete?</button><button class="link" data-act="sdelno">Keep</button>`:`<button class="link" data-act="sdel" data-v="${x.id}" aria-label="Delete ${esc(x.title)}">Delete</button>`}</div></div>`).join('')}</section>`:'';
+  cleanOrphans();
+  const all=gsavL().slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),goalSaved=S.goals.reduce((t,g)=>t+g.saved,0),tr=trashL();
+  const undo=S.sundo&&tr.find(x=>x.id===S.sundo)?`<section class="card px"><div class="row" style="justify-content:space-between;gap:10px"><span>Deleted.</span><button class="btn px s c-gold" data-act="sundo">Undo</button></div></section>`:'';
+  const pot=`<section class="card px"><p class="eyebrow">${FL(2)}Savings pot</p><div class="stat" style="color:#2E7D4F">${money(gsTotal())}</div><div class="muted" style="font-size:14px;margin:4px 0 10px">Add money as often as you like and take it out if you need to. Goals are kept separate, below.</div>
+    <form class="form" id="gsquick"><label class="fld" for="gsamt"><span>Amount (B$)</span><input class="pxin px s" id="gsamt" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00"></label>
+      <label class="fld" for="gstitle"><span>Note (optional)</span><input class="pxin px s" id="gstitle" type="text" maxlength="40" placeholder="Savings"></label>
+      <label class="row" style="gap:10px;font-weight:700"><input id="gsrep" type="checkbox" style="width:22px;height:22px"> Repeats every month (for Add)</label>
+      <div class="row" style="gap:10px"><button class="btn px s c-leaf" type="submit" style="flex:1">Add</button><button class="btn px s c-coral" type="button" data-act="sout" style="flex:1">Take out</button></div></form></section>`;
+  const row=x=>S.sedit===x.id?`<form class="form" data-gsedit="${x.id}" style="padding:10px 0;border-top:2px dotted rgba(91,58,41,.25)"><label class="fld" for="ea-${x.id}"><span>Amount</span><input class="pxin px s" id="ea-${x.id}" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Math.abs(x.amt)}" required></label><label class="fld" for="et-${x.id}"><span>Note</span><input class="pxin px s" id="et-${x.id}" type="text" maxlength="40" value="${esc(x.title)}"></label><label class="fld" for="ed-${x.id}"><span>Date</span><input class="pxin px s" id="ed-${x.id}" type="date" value="${x.date}" required></label><div class="row" style="gap:10px"><button class="btn px s c-leaf" type="submit">Save</button><button class="btn px s c-white" type="button" data-act="sedit" data-v="0">Cancel</button></div></form>`
+    :`<div class="row" style="justify-content:space-between;gap:10px;padding:10px 0;border-top:2px dotted rgba(91,58,41,.25)"><div style="min-width:0"><b style="overflow-wrap:anywhere">${esc(x.title)}</b><div class="muted" style="font-size:14px">${fmtDate(x.date)}${x.rep?' \u00b7 every month':''}</div></div><div class="row" style="gap:10px;flex:none"><b style="color:${x.amt<0?'#C0483F':'#2E7D4F'}">${sgn(x.amt)}</b><button class="link" data-act="sedit" data-v="${x.id}" aria-label="Edit ${esc(x.title)}">Edit</button><button class="link" data-act="sdel" data-v="${x.id}" aria-label="Delete ${esc(x.title)}">Delete</button></div></div>`;
+  const list=all.length?`<section class="card px"><p class="eyebrow">${FL(2)}Savings entries</p>${all.slice(0,30).map(row).join('')}${all.length>30?`<div class="muted" style="font-size:14px;margin-top:8px">Showing the latest 30 of ${all.length}.</div>`:''}</section>`:'';
   const n=S.goals.length,drop=`<section class="card px"><button class="qdrop" data-act="gopen" aria-expanded="${!!S.gopen}"><span class="eyebrow" style="margin:0;border:0;padding:0">${FL(2)}Savings goals</span><b class="qbadge">${n}</b><span class="qarr ${S.gopen?'open':''}">\u25be</span></button>${S.gopen?'':`<div class="muted" style="font-size:14px">${n?money(goalSaved)+' set aside across your goals. Tap to open.':'Saving up for something special? Tap to open.'}</div>`}</section>`;
-  return summary+form+rows+drop+(S.gopen?goalsHtml():'');
+  const bin=tr.length?`<section class="card px"><button class="qdrop" data-act="tbin" aria-expanded="${!!S.tbin}"><span class="eyebrow" style="margin:0;border:0;padding:0">${FL(2)}Recently deleted</span><b class="qbadge">${tr.length}</b><span class="qarr ${S.tbin?'open':''}">\u25be</span></button>${S.tbin?`<div class="muted" style="font-size:14px;margin:6px 0">Kept for 30 days. Restoring a goal brings back the money in it too.</div>${tr.slice().reverse().map(t=>`<div class="qrow"><div class="qt">${esc(t.kind==='goal'?t.item.name:(t.item.title||'Savings'))}</div><div class="qsub">${t.kind==='goal'?'Goal \u00b7 '+money(t.item.saved)+' saved':sgn(t.item.amt)} \u00b7 deleted ${fmtDate(t.at)}</div><div class="qlinks"><button class="link" data-act="trestore" data-v="${t.id}">Restore</button>${S.tbc===t.id?`<span class="muted" style="font-size:15px">Delete for good?</span><button class="link" data-act="tgoneyes" data-v="${t.id}">Yes</button><button class="link" data-act="tgoneno">Keep</button>`:`<button class="link" data-act="tgone" data-v="${t.id}">Delete for good</button>`}</div></div>`).join('')}`:''}</section>`:'';
+  return undo+pot+list+drop+(S.gopen?goalsHtml():'')+bin;
 }
+function outSavings(ym){
+  const svm=gsIn(ym),addM=svm.filter(x=>x.amt>0).reduce((t,x)=>t+x.amt,0),outM=-svm.filter(x=>x.amt<0).reduce((t,x)=>t+x.amt,0),goalSaved=S.goals.reduce((t,g)=>t+g.saved,0);
+  const r=(l,v,c)=>`<div class="row" style="justify-content:space-between;gap:10px;padding:4px 0"><span style="min-width:0;overflow-wrap:anywhere">${l}</span><b style="flex:none${c?';color:'+c:''}">${v}</b></div>`;
+  const gl=S.goals.slice(0,8).map(g=>{const n=S.sav.filter(x=>x.goal===g.id&&x.date.startsWith(ym)).reduce((t,x)=>t+x.amt,0);return r(esc(g.name)+`<div class="muted" style="font-size:14px">${money(g.saved)} of ${money(g.target)}${n?' \u00b7 '+sgn(n)+' this month':''}</div>`,money(g.saved))}).join('');
+  return `<section class="card px"><p class="eyebrow">${FL(2)}Savings</p>${r('Savings pot<div class="muted" style="font-size:14px">'+sgn(addM-outM)+' this month (+'+money(addM)+' added, -'+money(outM)+' taken out)</div>',money(gsTotal()),'#2E7D4F')}<div style="border-top:2px dotted rgba(91,58,41,.25);margin:8px 0"></div>${r('Set aside for goals',money(goalSaved),'#2E7D4F')}${gl}${S.goals.length>8?`<div class="muted" style="font-size:14px">and ${S.goals.length-8} more goals</div>`:''}</section>`}
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function outlookHtml(){
+  cleanOrphans();
   const now=todayIso().slice(0,7),view=S.oview||'month',ym=S.oym||now,yr=S.oyr||+now.slice(0,4);
   const tg=`<div class="seg two" role="group" aria-label="Outlook view">${[['month','Month'],['year','Year']].map(([k,l])=>`<button class="px s ${view===k?'on c-lilac':'c-white'}" data-act="oview" data-v="${k}">${l}</button>`).join('')}</div>`;
   const nav=l=>`<div class="row" style="justify-content:space-between"><button class="btn px s c-white" data-act="ogo" data-v="-1" aria-label="Earlier">\u2039</button><b>${l}</b><button class="btn px s c-white" data-act="ogo" data-v="1" aria-label="Later">\u203a</button></div>`;
@@ -1351,10 +1373,10 @@ function outlookHtml(){
     const inc=incIn(ym).sort((a,b)=>b.amt-a.amt),exp=S.exp.filter(e=>e.date.startsWith(ym)),sv=gsIn(ym),gn=goalNet(ym),tot=sumAmt(exp);
     const cats=Object.entries(CATS).map(([k,[l,c]])=>[l,c,sumAmt(exp.filter(e=>e.cat===k))]);const rest=tot-cats.reduce((t,c)=>t+c[2],0);if(rest>0.004)cats.push(['Other','#EAD3A2',rest]);
     const used=cats.filter(c=>c[2]>0).sort((a,b)=>b[2]-a[2]),mx=Math.max(1,...used.map(c=>c[2]));
-    return tg+`<section class="card px">${nav(mnth(ym))}</section>
+    return tg+`<section class="card px">${nav(mnth(ym))}</section>${monthSummary(ym)}${txPie(txMonth(ym),S.opf||'all',ym)}
     <section class="card px"><p class="eyebrow">${FL(2)}Income</p><div class="stat" style="color:#2E7D4F">+${money(sumAmt(inc))}</div>${inc.slice(0,8).map(x=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${esc(x.title)}</span><b>${money(x.amt)}</b></div>`).join('')||'<div class="muted">No income entered.</div>'}${inc.length>8?`<div class="muted">and ${inc.length-8} more</div>`:''}</section>
     <section class="card px"><p class="eyebrow">${FL(2)}Spending</p><div class="stat" style="color:#C0483F">-${money(tot)}</div>${used.map(c=>`<div class="orow" style="grid-template-columns:78px 1fr auto"><span class="muted">${c[0]}</span><span class="obar"><i style="width:${Math.round(c[2]/mx*100)}%;background:${c[1]}"></i></span><b>${money(c[2])}</b></div>`).join('')||'<div class="muted">No spending entered.</div>'}</section>
-    <section class="card px"><p class="eyebrow">${FL(2)}Savings</p><div class="row" style="justify-content:space-between;padding:4px 0"><span>General savings</span><b>${sgn(sumAmt(sv))}</b></div><div class="row" style="justify-content:space-between;padding:4px 0"><span>Goals</span><b>${sgn(gn)}</b></div></section>`+note;
+    ${outSavings(ym)}`+note;
   }
   const vals=f=>MN.map((_,i)=>{const m=yr+'-'+String(i+1).padStart(2,'0');return m>now?null:f(m)});
   const chart=(t,c,v)=>{const mx=Math.max(1,...v.filter(x=>x!=null).map(Math.abs)),tot=v.reduce((a,x)=>a+(x||0),0);return `<section class="card px"><p class="eyebrow">${FL(2)}${t}</p><div class="stat" style="color:${c}">${money(tot)}</div>${v.map((x,i)=>`<div class="orow"><span class="muted">${MN[i]}</span><span class="obar"><i style="width:${x==null?0:Math.round(Math.abs(x)/mx*100)}%;background:${c}"></i></span><b>${x==null?'-':money(x)}</b></div>`).join('')}</section>`};
@@ -1427,9 +1449,15 @@ document.addEventListener('click',e=>{
   else if(a==='sadd'){S.sadd=true}
   else if(a==='scancel'){S.sadd=false}
   else if(a==='gopen'){S.gopen=!S.gopen}
-  else if(a==='sdel'){S.sdelc=+v}
-  else if(a==='sdelno'){S.sdelc=null}
-  else if(a==='sdelyes'){S.M[S.me].gsav=gsavL().filter(x=>x.id!==+v);S.sdelc=null;toast('Deleted')}
+  else if(a==='sdel'){const x=gsavL().find(z=>z.id===+v);if(x){S.M[S.me].gsav=gsavL().filter(z=>z.id!==x.id);trashAdd({id:uid2(),kind:'gs',item:x,at:todayIso()})}}
+  else if(a==='sedit'){S.sedit=+v||null}
+  else if(a==='sout'){const amt=parseFloat($('#gsamt').value);if(!(amt>0)){toast('Enter an amount first');return}const r=Math.round(amt*100)/100;if(r>gsTotal()+0.004){toast('That is more than you have saved');return}gsavL().push({id:uid2(),title:($('#gstitle').value.trim()||'Taken out').slice(0,40),amt:-r,date:todayIso(),rep:false});toast('Taken out')}
+  else if(a==='sundo'||a==='trestore'){const id=a==='sundo'?S.sundo:+v,t=trashL().find(z=>z.id===id);if(t){S.M[S.me].trash=trashL().filter(z=>z.id!==id);if(t.kind==='gs')gsavL().push(t.item);else{S.goals.push(t.item);(t.logs||[]).forEach(l=>S.sav.push(l))}S.sundo=null;toast('Restored')}}
+  else if(a==='tbin'){S.tbin=!S.tbin}
+  else if(a==='tgone'){S.tbc=+v}
+  else if(a==='tgoneno'){S.tbc=null}
+  else if(a==='tgoneyes'){S.M[S.me].trash=trashL().filter(z=>z.id!==+v);S.tbc=null;toast('Deleted for good')}
+  else if(a==='opf'){S.opf=v}
   else if(a==='mtab'){S.sadd=false;S.sdelc=null;S.iadd=false;S.idl=null;S.mtab=v;S.eadd=false;S.gadd=false;S.cdel=null;S.gdel=null}
   else if(a==='eadd'){S.eadd=true}
   else if(a==='ecancel'){S.eadd=false}
@@ -1445,7 +1473,7 @@ document.addEventListener('click',e=>{
   else if(a==='gfsel'){S.gfsel=v}
   else if(a==='gfnew'){S.gnewf=!S.gnewf}
   else if(a==='gfdel'){const m=S.M[S.me];m.folders=gfolders().filter(f=>f!==v);S.goals.forEach(g=>{if(g.folder===v)g.folder=''});S.gfsel='all';toast('Folder deleted')}
-  else if(a==='gdelyes'){S.goals=S.goals.filter(x=>x.id!==+v);S.gdel=null;toast('Goal removed')}
+  else if(a==='gdelyes'){const g=S.goals.find(x=>x.id===+v);if(g){const logs=S.sav.filter(x=>x.goal===g.id);S.goals=S.goals.filter(x=>x.id!==g.id);for(let i=S.sav.length-1;i>=0;i--)if(S.sav[i].goal===g.id)S.sav.splice(i,1);trashAdd({id:uid2(),kind:'goal',item:g,logs,at:todayIso()})}S.gdel=null}
   else if(a==='gkind'){
     S.gkind=v;document.querySelectorAll('[data-act=gkind]').forEach(c=>c.classList.toggle('on',c.dataset.v===v));
     const c2=$('#goalname');const presets=Object.values(KINDS).map(k=>k[1]);
@@ -1517,10 +1545,12 @@ document.addEventListener('submit',e=>{
     const amt=parseFloat($('#expamt').value),title=$('#exptitle').value.trim();if(!(amt>0)||!title)return;
     S.exp.push({id:uid2(),amt:Math.round(amt*100)/100,title,cat:$('#expcat').value,who:me(),date:$('#expdate').value||todayIso()});
     S.eadd=false;render();toast('Expense saved');earn(2,'Expense saved');
-  }else if(id==='gsavform'){
-    const amt=parseFloat($('#gsamt').value);if(!(amt>0))return;const out=$('#gsout').checked;
-    gsavL().push({id:uid2(),title:($('#gstitle').value.trim()||'Savings').slice(0,40),amt:(out?-1:1)*Math.round(amt*100)/100,date:$('#gsdate').value||todayIso(),rep:!out&&$('#gsrep').checked});
-    S.sadd=false;render();toast('Saved');
+  }else if(id==='gsquick'){
+    const amt=parseFloat($('#gsamt').value);if(!(amt>0)){toast('Enter an amount first');return}
+    gsavL().push({id:uid2(),title:($('#gstitle').value.trim()||'Savings').slice(0,40),amt:Math.round(amt*100)/100,date:todayIso(),rep:$('#gsrep').checked});render();toast('Added');
+  }else if(e.target.dataset.gsedit){
+    const id2=+e.target.dataset.gsedit,x=gsavL().find(z=>z.id===id2);if(!x)return;const n=parseFloat($('#ea-'+id2).value);if(!(n>0))return;
+    x.amt=(x.amt<0?-1:1)*Math.round(n*100)/100;x.title=($('#et-'+id2).value.trim()||'Savings').slice(0,40);x.date=$('#ed-'+id2).value||x.date;S.sedit=null;render();toast('Saved');
   }else if(e.target.dataset.gedit){
     const g=S.goals.find(x=>x.id===+e.target.dataset.gedit);if(!g)return;const raw=$('#glink-'+g.id).value.trim(),u=safeUrl(raw);
     if(raw&&!u){toast('That link does not look right');return}g.link=u;S.gedit=null;render();toast('Saved');
@@ -2354,8 +2384,8 @@ const SLICES={
     inn:v=>{if(!v)return;if(v.names){P.a.name=v.names.a||P.a.name;P.b.name=v.names.b||P.b.name}if(v.appName)S.appName=v.appName;if(v.chars&&v.chars.a&&v.chars.b)S.chars=v.chars}},
   quests:{path:()=>'shared/quests',out:()=>S.q,inn:v=>{S.q={done:(v&&v.done)||[],act:(v&&v.act)||[],mine:(v&&v.mine)||[],chests:(v&&v.chests)||0,unl:(v&&v.unl)||[],gone:(v&&v.gone)||0}}},
   games:{path:()=>'shared/games',out:gamesOut,inn:gamesIn},
-  money:{path:()=>'private/'+SYNC.user.uid+'/data/money',out:()=>({exp:S.M[S.me].exp,goals:S.M[S.me].goals,sav:S.M[S.me].sav,inc:S.M[S.me].inc,folders:S.M[S.me].folders||[],gsav:S.M[S.me].gsav||[]}),
-    inn:v=>{if(v)S.M[S.me]={exp:v.exp||[],goals:v.goals||[],sav:v.sav||[],inc:v.inc||[],folders:v.folders||[],gsav:v.gsav||[]}}}
+  money:{path:()=>'private/'+SYNC.user.uid+'/data/money',out:()=>({exp:S.M[S.me].exp,goals:S.M[S.me].goals,sav:S.M[S.me].sav,inc:S.M[S.me].inc,folders:S.M[S.me].folders||[],gsav:S.M[S.me].gsav||[],trash:S.M[S.me].trash||[]}),
+    inn:v=>{if(v)S.M[S.me]={exp:v.exp||[],goals:v.goals||[],sav:v.sav||[],inc:v.inc||[],folders:v.folders||[],gsav:v.gsav||[],trash:(v.trash||[]).filter(t=>Date.now()-new Date(t.at+'T12:00:00')<30*864e5)}}}
 };
 ['a','b'].forEach(k=>{SLICES['person_'+k]={mine:k,path:()=>'shared/person_'+k,
   out:()=>({coins:S.coins[k],own:S.own[k],cl:S.cl.filter(x=>x.k===k).slice(0,30),mood:S.mood[k]||'',moodDay:S.moodDay[k]||'',thinkDay:S.thinkDay[k]||'',thinkTs:S.thinkTs[k]||0}),
