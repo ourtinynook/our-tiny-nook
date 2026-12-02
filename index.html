@@ -83,6 +83,9 @@
 .pc{color:#F4978E;text-shadow:1px 0 #5B4A7A,-1px 0 #5B4A7A,0 1px #5B4A7A,0 -1px #5B4A7A;position:relative;z-index:1}.pc.b{color:#8EC9F0}
 .ent.by-a{--edge:#DE7B72}.ent.by-b{--edge:#5FA6D8}
 .gpic{display:block;width:100%;max-height:200px;object-fit:cover;margin-bottom:10px;border:3px solid var(--ink)}
+.seg5m{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important}.seg5m button{font-size:11.5px!important;padding:0 1px!important;min-height:44px!important}
+.c-lilac{--fill:#D9C7F0;--hi:#EADFF8;--lo:#B9A5DC;--edge:#3E2619}
+.orow{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;padding:3px 0}.obar{display:block;height:12px;background:rgba(91,58,41,.1)}.obar i{display:block;height:100%}
 </style>
 <title>Our Nook</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -711,7 +714,7 @@ const S={mbin:[],mbinopen:false,mbc:null,mundo:null,qall:false,mpe:null,qpe:null
   gadd:false,gkind:'travel',cdel:null,gdel:null,nid:100
 };
 /* money is private: each person only ever sees their own */
-S.M={a:{exp:[],goals:[],sav:[],inc:[],folders:[]},b:{exp:[],goals:[],sav:[],inc:[],folders:[]}};
+S.M={a:{exp:[],goals:[],sav:[],inc:[],folders:[],gsav:[]},b:{exp:[],goals:[],sav:[],inc:[],folders:[],gsav:[]}};
 ['exp','goals','sav','inc'].forEach(k=>Object.defineProperty(S,k,{get(){return S.M[S.me][k]},set(v){S.M[S.me][k]=v},enumerable:true}));
 const me=()=>S.me, other=()=>P[S.me].other;
 const col=k=>k==='a'?'c-coral':'c-sky';
@@ -782,6 +785,8 @@ const tenBlocks=f=>Array.from({length:10},(_,i)=>`<i class="${i<f?'f':''}"></i>`
 const MUSIC={a:null,on:(()=>{try{return localStorage.getItem('nook-music')!=='off'}catch(e){return true}})()};
 function musicInit(){
   const a=MUSIC.a=new Audio('song.mp3');a.loop=true;a.volume=.6;a.preload='auto';
+  a.addEventListener('error',()=>{MUSIC.err=1;if(S.tab==='settings')render()});
+  a.addEventListener('playing',()=>{if(MUSIC.err){MUSIC.err=0;if(S.tab==='settings')render()}});
   const go=()=>{if(!MUSIC.on)return;const r=a.play();if(r&&r.catch)r.catch(()=>{})};
   go();
   const first=()=>{go();if(!a.paused||!MUSIC.on){['pointerdown','touchend','keydown'].forEach(t=>document.removeEventListener(t,first,true))}};
@@ -789,7 +794,9 @@ function musicInit(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)a.pause();else go()});
 }
 function musicToggle(){MUSIC.on=!MUSIC.on;try{localStorage.setItem('nook-music',MUSIC.on?'on':'off')}catch(e){}
-  if(MUSIC.on){const r=MUSIC.a.play();if(r&&r.catch)r.catch(()=>toast('Add song.mp3 to the app first'))}else MUSIC.a.pause();render()}
+  if(MUSIC.on){if(MUSIC.err){MUSIC.err=0;MUSIC.a.src='song.mp3?v='+Date.now();MUSIC.a.load()}
+    const r=MUSIC.a.play();if(r&&r.catch)r.catch(e=>toast(e&&e.name==='NotAllowedError'?'Tap Music on once more to start the song':'Could not play song.mp3. Check its name and folder.'))}
+  else MUSIC.a.pause();render()}
 musicInit();
 function songEmbed(u){
   u=(u||'').trim();let m;
@@ -1019,6 +1026,7 @@ V.home=()=>{
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><b style="overflow-wrap:anywhere">${esc(mem.title)}</b><span class="muted" style="flex:none">${fmtDate(mem.date)}</span></div>
     <div class="muted" style="font-size:14px;margin-top:6px">${S.mems.length} ${S.mems.length===1?'memory':'memories'} on your timeline, ${favs} favourite${favs===1?'':'s'}</div>`:'<div class="muted">No memories yet. Add your first one.</div>'}
   </section>
+  ${songCard()}
 `;
 };
 
@@ -1131,7 +1139,7 @@ function goalHtml(g){
   </section>`;
 }
 
-function savingsHtml(){
+function goalsHtml(){
   const saved=S.goals.reduce((s,g)=>s+g.saved,0),target=S.goals.reduce((s,g)=>s+g.target,0);
   const summary=S.goals.length?`<section class="card px"><p class="eyebrow">${FL(2)}Saved so far</p><div class="stat">${money(saved)}</div><div class="muted" style="margin-top:8px">across ${S.goals.length} ${S.goals.length===1?'goal':'goals'}, ${money(target)} in total</div></section>`:'';
   const form=S.gadd?`<section class="card px"><p class="eyebrow">${FL(2)}New savings goal</p>
@@ -1186,6 +1194,7 @@ function txHtml(){
   const f=S.txf||'all',tx=[];
   S.exp.forEach(e=>tx.push({key:'e'+e.id,date:e.date,t:e.title,s:CATS[e.cat][0],amt:-e.amt,kind:'spend',c:CATS[e.cat][1]}));
   (S.inc||[]).forEach(i=>tx.push({key:'i'+i.id,date:i.date,t:i.title,s:i.rep?'Income · monthly':'Income',amt:i.amt,kind:'inc',c:'#7BC67B'}));
+  gsavL().forEach(x=>tx.push({key:'g'+x.id,date:x.date,t:(x.title||'Savings')+(x.rep?' (every month)':''),s:'Savings',amt:x.amt,kind:'save',c:'#F6C453'}));
   S.sav.forEach(x=>tx.push({key:'s'+x.id,date:x.date,t:(x.amt>0?'Added to ':'Taken out of ')+x.name,s:'Savings',amt:x.amt,kind:'save',c:'#F6C453'}));
   const list=tx.filter(x=>f==='all'||x.kind===f).sort((a,b)=>b.date.localeCompare(a.date)||b.key.localeCompare(a.key,'en',{numeric:true}));
   const days=[];list.forEach(x=>{let d=days.find(z=>z.date===x.date);if(!d){d={date:x.date,items:[]};days.push(d)}d.items.push(x)});
@@ -1199,7 +1208,7 @@ function txHtml(){
     ${list.length?body:'<div class="muted">Nothing here yet. Add an expense or put money into a savings goal.</div>'}
     <div class="muted" style="font-size:14px;margin-top:14px">The amount on each date is what you spent that day. To delete an expense, open the Spending tab.</div></section>`;
 }
-V.money=()=>`<div class="priv px s c-white">${spr(SP.lock||SP.star,2)}<span>Private to ${esc(P[me()].name)}. ${esc(P[other()].name)} cannot see this tab.</span></div><div class="seg seg4m">${[['spend','Spending'],['inc','Income'],['save','Savings'],['tx','History']].map(([k,l])=>`<button class="px s ${S.mtab===k?'on '+({spend:'c-coral',inc:'c-gold',save:'c-leaf',tx:'c-sky'}[k]):'c-white'}" data-act="mtab" data-v="${k}">${l}</button>`).join('')}</div>${S.mtab==='save'?savingsHtml():S.mtab==='tx'?txHtml():S.mtab==='inc'?incHtml():spendHtml()}${monthSummary()}`;
+V.money=()=>`<div class="priv px s c-white">${spr(SP.lock||SP.star,2)}<span>Private to ${esc(P[me()].name)}. ${esc(P[other()].name)} cannot see this tab.</span></div><div class="seg seg5m">${[['spend','Spending'],['inc','Income'],['save','Savings'],['out','Outlook'],['tx','History']].map(([k,l])=>`<button class="px s ${S.mtab===k?'on '+({spend:'c-coral',inc:'c-gold',save:'c-leaf',out:'c-lilac',tx:'c-sky'}[k]):'c-white'}" data-act="mtab" data-v="${k}">${l}</button>`).join('')}</div>${S.mtab==='save'?savingsHtml():S.mtab==='out'?outlookHtml():S.mtab==='tx'?txHtml():S.mtab==='inc'?incHtml():spendHtml()}${S.mtab==='out'?'':monthSummary()}`;
 function incIn(ym){return (S.inc||[]).filter(i=>i.date.startsWith(ym)||(i.rep&&i.date.slice(0,7)<=ym))}
 function monthSummary(){
   const ym=todayIso().slice(0,7),name=new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'});
@@ -1300,12 +1309,63 @@ document.addEventListener('change',async e=>{const t=e.target;
       else{const g=S.goals.find(x=>x.id===+t.dataset.gpic);if(g){g.pic=d;render();toast('Picture saved')}}
     }catch(_){toast('That picture could not be read')}}
 });
+/* cute bottom-menu icons */
+const TI={
+home:["............",".....kk.....","....kcck....","...kcccck...","..kcccccck..",".kcccccccck.",".kwwwwwwwwk.",".kwpwpwwwwk.",".kwwpwwnnwk.",".kwwwwwnnwk.",".kkkkkkkkkk.","............"],
+plan:["...k....k...",".kkkkkkkkkk.",".kcccccccck.",".kcccccccck.",".kkkkkkkkkk.",".kwwwwwwwwk.",".kwbwbwbwwk.",".kwwpwpwwwk.",".kwwwpwwwwk.",".kkkkkkkkkk.","............","............"],
+lists:["....kkkk....",".kkkkyykkkk.",".kwwwwwwwwk.",".kwpwkkkkwk.",".kwwwwwwwwk.",".kwpwkkkkwk.",".kwwwwwwwwk.",".kwpwkkwwwk.",".kwwwwwwwwk.",".kkkkkkkkkk.","............","............"],
+memories:["............",".kkkkkkkkkk.",".kwwwwwwwwk.",".kwbbbbbbwk.",".kwbpbpbbwk.",".kwbbpbbbwk.",".kwggggggwk.",".kwwwwwwwwk.",".kwwwwwwwwk.",".kkkkkkkkkk.","............","............"],
+};
+/* general savings and the money outlook */
+const gsavL=()=>(S.M[S.me].gsav=S.M[S.me].gsav||[]);
+const gsIn=ym=>gsavL().filter(i=>i.date.startsWith(ym)||(i.rep&&i.date.slice(0,7)<=ym));
+const mnth=ym=>new Date(+ym.slice(0,4),+ym.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+const ymAdd=(ym,d)=>{const t=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+d,1);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')};
+const goalNet=ym=>S.sav.filter(x=>x.date.startsWith(ym)).reduce((t,x)=>t+x.amt,0);
+function gsTotal(){const now=todayIso().slice(0,7);let t=0;gsavL().forEach(x=>{if(x.rep){let n=0;for(let m=x.date.slice(0,7);m<=now&&n<1200;m=ymAdd(m,1))n++;t+=x.amt*n}else if(x.date.slice(0,7)<=now)t+=x.amt});return Math.round(t*100)/100}
+const sgn=n=>(n<0?'-':'+')+money(Math.abs(n));
+function savingsHtml(){
+  const ym=todayIso().slice(0,7),list=gsIn(ym).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),tot=sumAmt(list),goalSaved=S.goals.reduce((t,g)=>t+g.saved,0);
+  const summary=`<section class="card px"><p class="eyebrow">${FL(2)}Savings in ${mnth(ym)}</p><div class="stat" style="color:#2E7D4F">${sgn(tot)}</div><div class="muted" style="margin-top:6px">Saved so far: ${money(gsTotal())}. Set aside for goals: ${money(goalSaved)}.</div></section>`;
+  const form=S.sadd?`<section class="card px"><p class="eyebrow">${FL(2)}New savings</p>
+    <form class="form" id="gsavform">
+      <label class="fld" for="gsamt"><span>How much? (B$)</span><input class="pxin px s" id="gsamt" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required></label>
+      <label class="fld" for="gstitle"><span>What for? (optional)</span><input class="pxin px s" id="gstitle" type="text" placeholder="Savings"></label>
+      <label class="fld" for="gsdate"><span>Date</span><input class="pxin px s" id="gsdate" type="date" value="${todayIso()}" required></label>
+      <label class="row" style="gap:10px;font-weight:700"><input id="gsrep" type="checkbox" style="width:22px;height:22px"> Repeats every month</label>
+      <label class="row" style="gap:10px;font-weight:700"><input id="gsout" type="checkbox" style="width:22px;height:22px"> I took this money out</label>
+      <button class="btn px s me-${me()}" type="submit">Save</button>
+      <button class="btn px s c-white" type="button" data-act="scancel">Cancel</button>
+    </form></section>`:`<button class="btn px s me-${me()}" data-act="sadd">+ Add savings</button>`;
+  const rows=list.length?`<section class="card px">${list.map(x=>`<div class="row" style="justify-content:space-between;gap:10px;padding:10px 0;border-top:2px dotted rgba(91,58,41,.25)"><div><b>${esc(x.title)}</b><div class="muted" style="font-size:14px">${fmtDate(x.date)}${x.rep?' · every month':''}</div></div><div class="row" style="gap:10px"><b style="color:${x.amt<0?'#C0483F':'#2E7D4F'}">${sgn(x.amt)}</b>${S.sdelc===x.id?`<button class="link" data-act="sdelyes" data-v="${x.id}">Delete?</button><button class="link" data-act="sdelno">Keep</button>`:`<button class="link" data-act="sdel" data-v="${x.id}" aria-label="Delete ${esc(x.title)}">Delete</button>`}</div></div>`).join('')}</section>`:'';
+  const n=S.goals.length,drop=`<section class="card px"><button class="qdrop" data-act="gopen" aria-expanded="${!!S.gopen}"><span class="eyebrow" style="margin:0;border:0;padding:0">${FL(2)}Savings goals</span><b class="qbadge">${n}</b><span class="qarr ${S.gopen?'open':''}">\u25be</span></button>${S.gopen?'':`<div class="muted" style="font-size:14px">${n?money(goalSaved)+' set aside across your goals. Tap to open.':'Saving up for something special? Tap to open.'}</div>`}</section>`;
+  return summary+form+rows+drop+(S.gopen?goalsHtml():'');
+}
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function outlookHtml(){
+  const now=todayIso().slice(0,7),view=S.oview||'month',ym=S.oym||now,yr=S.oyr||+now.slice(0,4);
+  const tg=`<div class="seg two" role="group" aria-label="Outlook view">${[['month','Month'],['year','Year']].map(([k,l])=>`<button class="px s ${view===k?'on c-lilac':'c-white'}" data-act="oview" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const nav=l=>`<div class="row" style="justify-content:space-between"><button class="btn px s c-white" data-act="ogo" data-v="-1" aria-label="Earlier">\u2039</button><b>${l}</b><button class="btn px s c-white" data-act="ogo" data-v="1" aria-label="Later">\u203a</button></div>`;
+  const note=`<div class="muted" style="font-size:14px;text-align:center">Income, spending and savings are kept apart on purpose.</div>`;
+  if(view==='month'){
+    const inc=incIn(ym).sort((a,b)=>b.amt-a.amt),exp=S.exp.filter(e=>e.date.startsWith(ym)),sv=gsIn(ym),gn=goalNet(ym),tot=sumAmt(exp);
+    const cats=Object.entries(CATS).map(([k,[l,c]])=>[l,c,sumAmt(exp.filter(e=>e.cat===k))]);const rest=tot-cats.reduce((t,c)=>t+c[2],0);if(rest>0.004)cats.push(['Other','#EAD3A2',rest]);
+    const used=cats.filter(c=>c[2]>0).sort((a,b)=>b[2]-a[2]),mx=Math.max(1,...used.map(c=>c[2]));
+    return tg+`<section class="card px">${nav(mnth(ym))}</section>
+    <section class="card px"><p class="eyebrow">${FL(2)}Income</p><div class="stat" style="color:#2E7D4F">+${money(sumAmt(inc))}</div>${inc.slice(0,8).map(x=>`<div class="row" style="justify-content:space-between;padding:4px 0"><span>${esc(x.title)}</span><b>${money(x.amt)}</b></div>`).join('')||'<div class="muted">No income entered.</div>'}${inc.length>8?`<div class="muted">and ${inc.length-8} more</div>`:''}</section>
+    <section class="card px"><p class="eyebrow">${FL(2)}Spending</p><div class="stat" style="color:#C0483F">-${money(tot)}</div>${used.map(c=>`<div class="orow" style="grid-template-columns:78px 1fr auto"><span class="muted">${c[0]}</span><span class="obar"><i style="width:${Math.round(c[2]/mx*100)}%;background:${c[1]}"></i></span><b>${money(c[2])}</b></div>`).join('')||'<div class="muted">No spending entered.</div>'}</section>
+    <section class="card px"><p class="eyebrow">${FL(2)}Savings</p><div class="row" style="justify-content:space-between;padding:4px 0"><span>General savings</span><b>${sgn(sumAmt(sv))}</b></div><div class="row" style="justify-content:space-between;padding:4px 0"><span>Goals</span><b>${sgn(gn)}</b></div></section>`+note;
+  }
+  const vals=f=>MN.map((_,i)=>{const m=yr+'-'+String(i+1).padStart(2,'0');return m>now?null:f(m)});
+  const chart=(t,c,v)=>{const mx=Math.max(1,...v.filter(x=>x!=null).map(Math.abs)),tot=v.reduce((a,x)=>a+(x||0),0);return `<section class="card px"><p class="eyebrow">${FL(2)}${t}</p><div class="stat" style="color:${c}">${money(tot)}</div>${v.map((x,i)=>`<div class="orow"><span class="muted">${MN[i]}</span><span class="obar"><i style="width:${x==null?0:Math.round(Math.abs(x)/mx*100)}%;background:${c}"></i></span><b>${x==null?'-':money(x)}</b></div>`).join('')}</section>`};
+  return tg+`<section class="card px">${nav(String(yr))}</section>`+chart('Income by month','#2E7D4F',vals(m=>sumAmt(incIn(m))))+chart('Spending by month','#C0483F',vals(m=>sumAmt(S.exp.filter(e=>e.date.startsWith(m)))))+chart('Savings by month','#C99A3E',vals(m=>sumAmt(gsIn(m))+goalNet(m)))+note;
+}
 function render(){
   sweepLists();
   S.events.forEach(e=>{if(e.date)e.d=dayDiff(e.date)});
   $('#title').textContent=S.tab==='home'?S.appName:TITLES[S.tab];
   {const h=V[S.tab]();if(render.last!==S.tab+'|'+h||!$('#view').firstChild){render.last=S.tab+'|'+h;$('#view').innerHTML=h}}
-  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab px s ${(GAMES.includes(S.tab)?"more":S.tab)===k?'on':''}" data-act="tab" data-v="${k}" aria-label="${l}">${(GAMES.includes(S.tab)?"more":S.tab)===k?`<span class="star">${spr(SP.star,3)}</span>`:''}${spr(SP[k],2.5)}${l}</button>`).join('');
+  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab px s ${(GAMES.includes(S.tab)?"more":S.tab)===k?'on':''}" data-act="tab" data-v="${k}" aria-label="${l}">${(GAMES.includes(S.tab)?"more":S.tab)===k?`<span class="star">${spr(SP.star,3)}</span>`:''}${spr(TI[k]||SP[k],2.5)}${l}</button>`).join('');
   $('#switch').innerHTML=`${av(me(),2.5)}<span class="nm">${P[me()].name}</span>`;
   $('#switch').setAttribute('aria-label','Signed in as '+P[me()].name+'. Open settings and account.');
   if(typeof queueSync==='function')queueSync();
@@ -1362,7 +1422,15 @@ document.addEventListener('click',e=>{
   else if(a==='idel'){S.idl=+v}
   else if(a==='idelno'){S.idl=null}
   else if(a==='idelyes'){S.inc=S.inc.filter(x=>x.id!==+v);S.idl=null;toast('Income deleted')}
-  else if(a==='mtab'){S.iadd=false;S.idl=null;S.mtab=v;S.eadd=false;S.gadd=false;S.cdel=null;S.gdel=null}
+  else if(a==='oview'){S.oview=v}
+  else if(a==='ogo'){if((S.oview||'month')==='year')S.oyr=(S.oyr||+todayIso().slice(0,4))+ +v;else S.oym=ymAdd(S.oym||todayIso().slice(0,7),+v)}
+  else if(a==='sadd'){S.sadd=true}
+  else if(a==='scancel'){S.sadd=false}
+  else if(a==='gopen'){S.gopen=!S.gopen}
+  else if(a==='sdel'){S.sdelc=+v}
+  else if(a==='sdelno'){S.sdelc=null}
+  else if(a==='sdelyes'){S.M[S.me].gsav=gsavL().filter(x=>x.id!==+v);S.sdelc=null;toast('Deleted')}
+  else if(a==='mtab'){S.sadd=false;S.sdelc=null;S.iadd=false;S.idl=null;S.mtab=v;S.eadd=false;S.gadd=false;S.cdel=null;S.gdel=null}
   else if(a==='eadd'){S.eadd=true}
   else if(a==='ecancel'){S.eadd=false}
   else if(a==='edel'){S.cdel=+v}
@@ -1449,6 +1517,10 @@ document.addEventListener('submit',e=>{
     const amt=parseFloat($('#expamt').value),title=$('#exptitle').value.trim();if(!(amt>0)||!title)return;
     S.exp.push({id:uid2(),amt:Math.round(amt*100)/100,title,cat:$('#expcat').value,who:me(),date:$('#expdate').value||todayIso()});
     S.eadd=false;render();toast('Expense saved');earn(2,'Expense saved');
+  }else if(id==='gsavform'){
+    const amt=parseFloat($('#gsamt').value);if(!(amt>0))return;const out=$('#gsout').checked;
+    gsavL().push({id:uid2(),title:($('#gstitle').value.trim()||'Savings').slice(0,40),amt:(out?-1:1)*Math.round(amt*100)/100,date:$('#gsdate').value||todayIso(),rep:!out&&$('#gsrep').checked});
+    S.sadd=false;render();toast('Saved');
   }else if(e.target.dataset.gedit){
     const g=S.goals.find(x=>x.id===+e.target.dataset.gedit);if(!g)return;const raw=$('#glink-'+g.id).value.trim(),u=safeUrl(raw);
     if(raw&&!u){toast('That link does not look right');return}g.link=u;S.gedit=null;render();toast('Saved');
@@ -2194,7 +2266,7 @@ V.settings=()=>{
     <div class="row" style="gap:10px">${av(me(),4)}<div style="min-width:0"><b>${esc(P[me()].name)}</b><div class="muted" style="font-size:14px;overflow-wrap:anywhere">${esc(em)}</div></div></div>
     <div class="muted" style="font-size:14px;margin:10px 0">Everything except money is shared with ${esc(P[other()].name)}. Your money stays private to you.</div>
     <button class="btn px s c-white" data-act="signout">Sign out</button></section>
-  <section class="card px"><p class="eyebrow">${FL(2)}Our song</p><div class="row" style="justify-content:space-between"><span class="muted">Plays when you open the app</span><button class="btn px s ${MUSIC.on?'c-leaf':'c-white'}" data-act="music">${MUSIC.on?'Music on':'Music off'}</button></div></section>
+  <section class="card px"><p class="eyebrow">${FL(2)}Our song</p><div class="row" style="justify-content:space-between"><span class="muted">Plays when you open the app</span><button class="btn px s ${MUSIC.on?'c-leaf':'c-white'}" data-act="music">${MUSIC.on?'Music on':'Music off'}</button></div>${MUSIC.err?`<div style="font-size:14px;margin-top:8px;color:#C0483F">I cannot find or play song.mp3. Check that the file is named exactly song.mp3 and sits in the same folder as index.html, then tap Music on again.</div>`:''}</section>
   <section class="card px"><p class="eyebrow">${FL(2)}Notifications</p>${pushCard()}</section>
   <section class="card px"><p class="eyebrow">${FL(2)}Look of the world</p>
     <div class="looks">${Object.entries(LOOKS).map(([k,L])=>`<button class="look px s ${S.look===k?'on':'c-white'}" data-act="look" data-v="${k}" aria-pressed="${S.look===k}"><span class="sw2" style="background:${swatch(L)}"></span>${L.name}${owns(me(),'theme',k)?'':' \u00b7 '+SHOP.theme[k]+' coins'}</button>`).join('')}</div>
@@ -2282,8 +2354,8 @@ const SLICES={
     inn:v=>{if(!v)return;if(v.names){P.a.name=v.names.a||P.a.name;P.b.name=v.names.b||P.b.name}if(v.appName)S.appName=v.appName;if(v.chars&&v.chars.a&&v.chars.b)S.chars=v.chars}},
   quests:{path:()=>'shared/quests',out:()=>S.q,inn:v=>{S.q={done:(v&&v.done)||[],act:(v&&v.act)||[],mine:(v&&v.mine)||[],chests:(v&&v.chests)||0,unl:(v&&v.unl)||[],gone:(v&&v.gone)||0}}},
   games:{path:()=>'shared/games',out:gamesOut,inn:gamesIn},
-  money:{path:()=>'private/'+SYNC.user.uid+'/data/money',out:()=>({exp:S.M[S.me].exp,goals:S.M[S.me].goals,sav:S.M[S.me].sav,inc:S.M[S.me].inc,folders:S.M[S.me].folders||[]}),
-    inn:v=>{if(v)S.M[S.me]={exp:v.exp||[],goals:v.goals||[],sav:v.sav||[],inc:v.inc||[],folders:v.folders||[]}}}
+  money:{path:()=>'private/'+SYNC.user.uid+'/data/money',out:()=>({exp:S.M[S.me].exp,goals:S.M[S.me].goals,sav:S.M[S.me].sav,inc:S.M[S.me].inc,folders:S.M[S.me].folders||[],gsav:S.M[S.me].gsav||[]}),
+    inn:v=>{if(v)S.M[S.me]={exp:v.exp||[],goals:v.goals||[],sav:v.sav||[],inc:v.inc||[],folders:v.folders||[],gsav:v.gsav||[]}}}
 };
 ['a','b'].forEach(k=>{SLICES['person_'+k]={mine:k,path:()=>'shared/person_'+k,
   out:()=>({coins:S.coins[k],own:S.own[k],cl:S.cl.filter(x=>x.k===k).slice(0,30),mood:S.mood[k]||'',moodDay:S.moodDay[k]||'',thinkDay:S.thinkDay[k]||'',thinkTs:S.thinkTs[k]||0}),
